@@ -77,6 +77,10 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
         monthLabel.setFont(UiStyle.font(22, true));
         monthLabel.setForeground(UiStyle.TEXT);
         monthLabel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+        // 월 글자 칸 너비를 가장 긴 경우("2026년 12월")로 고정 → 달이 바뀌어도 화살표 위치가 안 움직임
+        int labelW = monthLabel.getFontMetrics(monthLabel.getFont()).stringWidth("2026년 12월") + 16;
+        monthLabel.setPreferredSize(new Dimension(labelW, 40));
+        monthLabel.setHorizontalAlignment(JLabel.CENTER);
         nav.add(prev);
         nav.add(monthLabel);
         nav.add(next);
@@ -119,15 +123,22 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
             JOptionPane.showMessageDialog(this, "현재 일정 상태가 저장되었습니다.", "저장 완료", JOptionPane.INFORMATION_MESSAGE);
         });
 
-        legend.add(undoBtn);
-        legend.add(saveBtn);
+        // 되돌리기·저장은 오른쪽 위, 범례는 아랫줄로 분리 (한 줄에 다 넣으면 11·12월에 겹침)
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        undoBtn.setPreferredSize(new Dimension(84, 32));
+        saveBtn.setPreferredSize(new Dimension(64, 32));
+        actions.add(undoBtn);
+        actions.add(saveBtn);
+        bar.add(actions, BorderLayout.EAST);
+        legend.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
 
         for (ScheduleType t : ScheduleType.values()) legend.add(UiStyle.legend(t));
         JLabel doneNote = new JLabel("<html><s>취소선</s> = 완료</html>");
         doneNote.setFont(UiStyle.font(12, false));
         doneNote.setForeground(new Color(0x4A5565));
         legend.add(doneNote);
-        bar.add(legend, BorderLayout.EAST);
+        bar.add(legend, BorderLayout.SOUTH);
         return bar;
     }
 
@@ -291,4 +302,4 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
     private static String escape(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
-}
+}

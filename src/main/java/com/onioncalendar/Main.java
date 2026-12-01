@@ -5,26 +5,40 @@ import com.onioncalendar.controller.ShareController;
 import com.onioncalendar.model.FriendBook;
 import com.onioncalendar.model.ScheduleBook;
 import com.onioncalendar.service.FreeTimeFinder;
+import com.onioncalendar.service.GameProcessMonitorService;
+import com.onioncalendar.service.StartupManager;
 import com.onioncalendar.service.StudyPlanner;
+import com.onioncalendar.service.TrayManager;
 import com.onioncalendar.util.FriendRepository;
 import com.onioncalendar.util.ScheduleRepository;
 import com.onioncalendar.util.ShareFileManager;
 import com.onioncalendar.view.CalendarPanel;
+import com.onioncalendar.view.FreeTimePanel;
 import com.onioncalendar.view.MainFrame;
 import com.onioncalendar.view.OnionWidgetWindow;
 import com.onioncalendar.view.SharePanel;
 import com.onioncalendar.view.TimetablePanel;
+import com.onioncalendar.view.UiStyle;
 
 import javax.swing.*;
-import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.Frame;
+import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+/**
+ * 앱 시작점이자 유일한 조립 장소.
+ * 저장소·컨트롤러·화면을 만들고 연결한 뒤 양파 위젯, 트레이, 게임 감시를 시작한다.
+ */
 public class Main {
     public static void main(String[] args) {
         try {
@@ -32,7 +46,8 @@ public class Main {
         } catch (Exception ignored) {}
 
         SwingUtilities.invokeLater(() -> {
-            Path schedulePath = Paths.get("data", "schedule.json");
+            // ── 1. 데이터 ──
+            Path schedulePath = Paths.get("data", "schedules.json");
             Path friendsPath = Paths.get("data", "friends.json");
 
             ScheduleRepository scheduleRepository = new ScheduleRepository(schedulePath);
@@ -49,92 +64,190 @@ public class Main {
             } catch (Exception ignored) {}
             final FriendBook friendBook = (loadedFriendBook != null) ? loadedFriendBook : new FriendBook();
 
-            StudyPlanner planner = new StudyPlanner();
-            ShareFileManager fileManager = new ShareFileManager();
-            FreeTimeFinder finder = new FreeTimeFinder();
-
-            ScheduleController scheduleController = new ScheduleController(scheduleBook, scheduleRepository, planner);
+            // ── 2. 컨트롤러 ──
+            ScheduleController scheduleController =
+                    new ScheduleController(scheduleBook, scheduleRepository, new StudyPlanner());
             ShareController shareController = new ShareController(
-                    scheduleBook, friendBook, fileManager, friendRepository, finder
-            );
+                    scheduleBook, friendBook, new ShareFileManager(), friendRepository, new FreeTimeFinder());
 
+            // ── 3. 메인 창과 화면 ──
             MainFrame mainFrame = new MainFrame();
             CalendarPanel calendarPanel = new CalendarPanel(scheduleController);
 
-            // [핵심] 상단 [+ 일정 추가] 버튼을 CalendarPanel의 openNewSchedule()과 연동
+            // 상단 [+ 일정 추가] 버튼 → 일정 등록 창
             mainFrame.getAddButton().addActionListener(e -> calendarPanel.openNewSchedule());
 
-            // [전역 되돌리기 Ctrl + Z]
+            // Ctrl + Z → 실제 되돌리기 (캘린더의 [되돌리기] 버튼과 같은 동작)
             KeyStroke undoKey = KeyStroke.getKeyStroke(KeyEvent.VK_Z, ActionEvent.CTRL_MASK);
             mainFrame.getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(undoKey, "UndoAction");
             mainFrame.getRootPane().getActionMap().put("UndoAction", new AbstractAction() {
                 @Override
                 public void actionPerformed(ActionEvent e) {
-                    calendarPanel.refresh();
-                    JOptionPane.showMessageDialog(mainFrame, "이전 상태로 되돌렸습니다.", "되돌리기", JOptionPane.INFORMATION_MESSAGE);
+                    boolean undone = scheduleController.undo();
+                    JOptionPane.showMessageDialog(mainFrame,
+                            undone ? "이전 일정 상태로 되돌렸습니다." : "더 이상 되돌릴 작업이 없습니다.",
+                            "되돌리기", JOptionPane.INFORMATION_MESSAGE);
                 }
             });
 
-            // 탭 등록 (캘린더, 시간표, 공유, 설정)
-            mainFrame.addPanel(MainFrame.CALENDAR, calendarPanel);
-            mainFrame.addPanel(MainFrame.TIMETABLE, new TimetablePanel(scheduleController));
-            mainFrame.addPanel(MainFrame.SHARE, new SharePanel(shareController, () -> mainFrame.showPanel(MainFrame.FREE_TIME)));
-            mainFrame.addPanel(MainFrame.SETTINGS, createSettingsPanel());
-
-            // 양파 위젯 연동
+            // 양파 위젯 (클릭하면 메인 창 열기)
+            Runnable showMainFrame = () -> SwingUtilities.invokeLater(() -> {
+                if (mainFrame.getExtendedState() == Frame.ICONIFIED) {
+                    mainFrame.setExtendedState(Frame.NORMAL);
+                }
+                mainFrame.setVisible(true);
+                mainFrame.toFront();
+                mainFrame.requestFocus();
+            });
+            OnionWidgetWindow widget = null;
             try {
-                OnionWidgetWindow widget = new OnionWidgetWindow(scheduleController, () -> {
-                    SwingUtilities.invokeLater(() -> {
-                        if (mainFrame.getExtendedState() == Frame.ICONIFIED) {
-                            mainFrame.setExtendedState(Frame.NORMAL);
-                        }
-                        mainFrame.setVisible(true);
-                        mainFrame.toFront();
-                        mainFrame.requestFocus();
-                    });
-                });
+                widget = new OnionWidgetWindow(scheduleController, showMainFrame);
                 widget.setVisible(true);
             } catch (Exception ignored) {}
+            final OnionWidgetWindow onionWidget = widget;
+
+            // 탭 등록 (캘린더, 시간표, 공유(+공강시간)). 설정은 상단 [설정] 버튼 팝업
+            mainFrame.addPanel(MainFrame.CALENDAR, calendarPanel);
+            mainFrame.addPanel(MainFrame.TIMETABLE, new TimetablePanel(scheduleController));
+            FreeTimePanel freeTimePanel = new FreeTimePanel(shareController, scheduleController,
+                    () -> mainFrame.showPanel(MainFrame.SHARE));
+            mainFrame.addPanel(MainFrame.SHARE, new SharePanel(shareController, () -> {
+                freeTimePanel.refreshFriends();
+                mainFrame.showPanel(MainFrame.FREE_TIME);
+            }));
+            mainFrame.addPanel(MainFrame.FREE_TIME, freeTimePanel);
+
+            // ── 4. 게임 감시 (내일 마감 과제가 있는데 게임 중이면 경고) ──
+            GameProcessMonitorService monitorService = new GameProcessMonitorService(scheduleBook);
+            monitorService.startMonitoring();
+            boolean[] monitoring = {true};   // 설정 팝업에서 켜고 끈 상태
+
+            // 상단 [설정] 버튼 → 작은 설정 팝업
+            StartupManager startupManager = new StartupManager();
+            mainFrame.getSettingsButton().addActionListener(e ->
+                    showSettingsDialog(mainFrame, startupManager, onionWidget, monitorService, monitoring));
+
+            // ── 5. 트레이 아이콘 (메인 창을 닫아도 위젯과 함께 계속 실행, 종료는 트레이에서) ──
+            TrayManager trayManager = new TrayManager();
+            boolean trayOk = trayManager.showTrayIcon(createTrayIcon(), "CAMPLE 일정 관리",
+                    new TrayManager.TrayCallbacks() {
+                        @Override
+                        public void onShowCalendar() { showMainFrame.run(); }
+
+                        @Override
+                        public void onExit() {
+                            scheduleController.save();
+                            monitorService.stopMonitoring();
+                            if (onionWidget != null) onionWidget.dispose();
+                            trayManager.removeTrayIcon();
+                            System.exit(0);
+                        }
+                    });
+
+            // 메인 창을 닫으면 저장. 트레이가 없으면(지원 안 되는 환경) 앱도 같이 종료
+            mainFrame.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent e) {
+                    scheduleController.save();
+                    if (!trayOk) {
+                        monitorService.stopMonitoring();
+                        if (onionWidget != null) onionWidget.dispose();
+                        System.exit(0);
+                    }
+                }
+            });
 
             mainFrame.showPanel(MainFrame.CALENDAR);
             mainFrame.setVisible(true);
         });
     }
 
-    private static JPanel createSettingsPanel() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBackground(Color.WHITE);
-        panel.setBorder(BorderFactory.createEmptyBorder(30, 40, 30, 40));
-
+    /** 설정 팝업: 체크박스가 실제로 시작 프로그램 등록/해제, 위젯 항상 위, 게임 감시 켜기/끄기를 바꾼다 */
+    private static void showSettingsDialog(JFrame owner, StartupManager startupManager, OnionWidgetWindow widget,
+                                           GameProcessMonitorService monitor, boolean[] monitoring) {
+        JDialog dialog = new JDialog(owner, "설정", true);
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setOpaque(false);
+        content.setBackground(Color.WHITE);
+        content.setBorder(BorderFactory.createEmptyBorder(20, 24, 16, 24));
 
-        JLabel title = new JLabel("⚙️ 환경 설정 및 시작프로그램");
-        title.setFont(new Font("맑은 고딕", Font.BOLD, 20));
-        content.add(title);
-        content.add(Box.createVerticalStrut(20));
-
-        JCheckBox autoStartBox = new JCheckBox("윈도우 부팅 시 자동 실행 (시작프로그램 등록)");
-        autoStartBox.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
-        autoStartBox.setOpaque(false);
-        autoStartBox.setSelected(true);
+        // 1. 부팅 시 자동 실행
+        JCheckBox autoStartBox = settingsBox("윈도우 부팅 시 자동 실행", startupManager.isRegistered());
         autoStartBox.addActionListener(e -> {
-            boolean selected = autoStartBox.isSelected();
-            JOptionPane.showMessageDialog(panel, 
-                selected ? "시작프로그램으로 등록되었습니다." : "시작프로그램 등록이 해제되었습니다.",
-                "설정 변경", JOptionPane.INFORMATION_MESSAGE);
+            boolean want = autoStartBox.isSelected();
+            boolean ok = want ? startupManager.register() : startupManager.unregister();
+            if (!ok) {
+                autoStartBox.setSelected(!want);   // 실패하면 체크 상태 되돌림
+                JOptionPane.showMessageDialog(dialog, "설정을 바꾸지 못했습니다. (Windows에서만 지원)",
+                        "설정 변경", JOptionPane.WARNING_MESSAGE);
+            }
         });
         content.add(autoStartBox);
-        content.add(Box.createVerticalStrut(15));
+        content.add(settingsHint("켜면 로그인할 때 CAMPLE과 양파 위젯이 함께 켜집니다."));
+        content.add(Box.createVerticalStrut(12));
 
-        JCheckBox widgetTopBox = new JCheckBox("양파 오버레이 위젯 항상 위에 표시");
-        widgetTopBox.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
-        widgetTopBox.setOpaque(false);
-        widgetTopBox.setSelected(true);
+        // 2. 양파 위젯 항상 위
+        JCheckBox widgetTopBox = settingsBox("양파 위젯 항상 위에 표시", widget == null || widget.isAlwaysOnTop());
+        widgetTopBox.setEnabled(widget != null);
+        widgetTopBox.addActionListener(e -> {
+            if (widget != null) widget.setAlwaysOnTop(widgetTopBox.isSelected());
+        });
         content.add(widgetTopBox);
+        content.add(settingsHint("끄면 다른 창 뒤로 숨을 수 있습니다."));
+        content.add(Box.createVerticalStrut(12));
 
-        panel.add(content, BorderLayout.NORTH);
-        return panel;
+        // 3. 게임 감시 (강제 알림)
+        JCheckBox monitorBox = settingsBox("게임 감시 (강제 알림) 켜기", monitoring[0]);
+        monitorBox.addActionListener(e -> {
+            if (monitorBox.isSelected()) monitor.startMonitoring();
+            else monitor.stopMonitoring();
+            monitoring[0] = monitorBox.isSelected();
+        });
+        content.add(monitorBox);
+        content.add(settingsHint("내일 마감 과제가 있는데 게임을 켜면 화난 양파가 나타납니다."));
+        content.add(Box.createVerticalStrut(18));
+
+        JButton close = UiStyle.primaryButton("닫기");
+        close.addActionListener(e -> dialog.dispose());
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        bottom.setOpaque(false);
+        bottom.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bottom.add(close);
+        content.add(bottom);
+
+        dialog.setContentPane(content);
+        dialog.pack();
+        dialog.setResizable(false);
+        dialog.setLocationRelativeTo(owner);
+        dialog.setVisible(true);
+    }
+
+    private static JCheckBox settingsBox(String text, boolean selected) {
+        JCheckBox box = new JCheckBox(text, selected);
+        box.setFont(UiStyle.font(14, true));
+        box.setForeground(UiStyle.TEXT);
+        box.setOpaque(false);
+        box.setFocusPainted(false);
+        box.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return box;
+    }
+
+    private static JLabel settingsHint(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(UiStyle.font(12, false));
+        l.setForeground(UiStyle.MUTED);
+        l.setBorder(BorderFactory.createEmptyBorder(2, 26, 0, 0));
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return l;
+    }
+
+    /** 트레이 아이콘 (주황 동그라미) */
+    private static Image createTrayIcon() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = img.createGraphics();
+        g2.setColor(new Color(235, 165, 65));
+        g2.fillOval(2, 2, 12, 12);
+        g2.dispose();
+        return img;
     }
 }

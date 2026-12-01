@@ -100,3 +100,29 @@ java -cp out com.onioncalendar.Main
 1. 통합: 현국 StudyPlanner/ScheduleFormDialog 교체 (추천 → 일정 추가도 그 화면으로 바꿀지 결정)
 2. 승민 Onion 그림·말풍선·트레이 연결 (FriendInfoDialog도 `Onion.getAsciiArt/getBubble`을 그대로 씀)
 3. 설정 화면(아직 빈 화면)
+
+## 통합 기록 (12/2, 이로운: 팀 전체 코드 종합)
+
+팀원 코드를 Cast에 합친 뒤 실행 프로그램 하나로 동작하도록 고친 내용이다.
+
+| # | 파일 | 문제 | 수정 |
+| --- | --- | --- | --- |
+| I1 | `Main` | 조립 코드가 `Main` · `ScheduleApp` · `MainCalendarApp` 세 곳에 나뉘어 있고 실제로는 `Main`만 실행됨 → 트레이·시작 프로그램·게임 감시·공강시간 화면이 연결 안 됨 | `Main` 하나를 유일한 조립 장소로 정하고 빠진 연결을 모두 옮김. `ScheduleApp`, `MainCalendarApp` 삭제 |
+| I2 | `Main` | `GameProcessMonitorService`를 시작하는 곳이 없음 (강제 알림 미동작) | 앱 시작 시 `startMonitoring()`, 종료 시 `stopMonitoring()` |
+| I3 | `Main` | 트레이 아이콘 없음 → 메인 창을 닫으면 위젯만 남고 종료할 방법이 없음 | `TrayManager` 연결 (열기 / 종료). 트레이를 지원하지 않는 환경에서는 메인 창을 닫으면 종료 |
+| I4 | `Main` 설정 화면 | 체크박스가 메시지만 띄우고 실제 동작 없음 | 자동 실행 = `StartupManager.register/unregister` 호출, 초기값은 실제 등록 상태(`isRegistered`), 실패 시 체크 원복. 항상 위 = 위젯 `setAlwaysOnTop` |
+| I5 | `Main` | Ctrl+Z가 화면만 새로고침하고 "되돌렸습니다" 표시 | `scheduleController.undo()` 호출, 결과대로 안내 |
+| I6 | `Main` | 저장 파일이 `data/schedule.json`으로 바뀌어 기존 일정이 안 불러와짐 | `data/schedules.json`으로 원복 |
+| I7 | `ScheduleController` 동작 | 자동 저장이 빠지고 [저장] 버튼으로만 저장됨 → 그냥 닫으면 데이터 유실 | 메인 창을 닫을 때와 트레이 [종료] 때 자동 저장 추가 (`Main`). 저장 버튼은 유지 |
+| I8 | `OnionWidgetWindow` | 그림을 만든 사람 PC의 `바탕화면/양파사진/KakaoTalk_*.png`에서 찾음 → 다른 PC에선 아스키 그림만 나옴. 단계 기준도 20/40/60/80% 별도. 일정 없음(-1)을 0%로 처리 | 단계 = `Onion.getStage`, 그림 = `ProgressOnionPanel.imageOf` (레포 `resources/images`의 Lv1~Lv6). 일정 없음은 기본 양파 + "일정을 등록해 줘!" |
+| I9 | `OnionWidgetWindow` | `getScaledInstance`로 줄여서 GIF 애니메이션이 멈춤 | 원본 이미지를 크기만 바꿔 그리는 아이콘으로 교체 (움직임 유지) |
+| I10 | `CalendarPanel` | 11·12월처럼 월 글자가 길면 ▶ 버튼이 [되돌리기]와 겹침 | 월 글자 칸 너비 고정, [되돌리기][저장]은 오른쪽 위, 범례는 아랫줄로 분리 |
+| I11 | `StartupManager` | 레지스트리 Run 키에 java 명령을 직접 등록 → 부팅 시 작업 폴더가 달라 `data/`·이미지 경로가 어긋나고, 작업 관리자에 "Windows 명령 처리기" 등 엉뚱한 이름으로 보임. 등록 여부 확인 기능 없음 | 시작프로그램 폴더에 **`CAMPLE.lnk` 바로가기**를 만드는 방식으로 변경 (시작 위치 = 프로젝트 폴더, `javaw`라 콘솔 창 없음). `isRegistered()` 추가, 예전 레지스트리 항목은 자동 정리. **Windows에서 직접 확인 필요** |
+| I12 | `ScheduleItem`, `Snapshot` | 어디서도 쓰지 않음 (되돌리기는 `ScheduleBook` 자체 기록 사용) | 삭제 |
+| I13 | `MainFrame`, `Main` 설정 | 설정이 상단 메뉴 탭 하나를 차지하는데 내용은 체크박스 몇 개라 화면이 비어 보임 | 설정 탭 삭제(`MainFrame.SETTINGS` 제거) → 상단 오른쪽 작은 **[설정] 버튼**(톱니 아이콘) → **설정 팝업**. 항목: 부팅 시 자동 실행, 위젯 항상 위, 게임 감시 켜기/끄기 |
+
+남은 확인 사항
+- `CharacterPetPanel`은 위젯으로 대체되어 지금은 쓰이지 않는다 (승민 확인 후 삭제 여부 결정).
+- 일정 없음 그림은 임시로 `Lv2_onion_lyingDown.png`. `test_onion.png`는 출처 불명 사진으로 보여 사용하지 않음.
+- 설정은 메뉴 탭이 아니라 팝업으로 바뀜 (I13). 보고서 GUI에 설정 화면이 있다면 팝업으로 수정 필요.
+
