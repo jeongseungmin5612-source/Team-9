@@ -4,6 +4,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.io.File;
 
 public class CharacterPetPanel extends JPanel {
     
@@ -71,31 +72,51 @@ public class CharacterPetPanel extends JPanel {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         
-        // TODO: 팀원이 만든 리소스(아스키 아트 또는 이미지)를 불러와서 그립니다.
-        // 현재는 임시로 상태를 텍스트와 도형으로 표현합니다.
-        
+        String imageName;
+        String emotionText;
+
+        // 상태에 따른 이미지와 텍스트 매핑 (팀원 제공 이미지 파일명 적용)
+        if (currentState == CharacterState.URGENT) {
+            imageName = "angry_onion_tantruming.gif"; // 화내면서 난리치는 이미지
+            emotionText = "과제해!! 빨리!!! (🔥)";
+            g.setColor(Color.RED);
+        } else if (currentState == CharacterState.DEPRESSED) {
+            imageName = "Lv6_onion_glum.gif"; // 우울하고 시무룩한 이미지
+            emotionText = "할 일이 없네... (💧)";
+            g.setColor(Color.GRAY);
+        } else {
+            imageName = "Lv1_onion_happy.gif"; // 평온하고 행복한 이미지
+            emotionText = "평-온 (🧅)";
+            g.setColor(new Color(255, 140, 0)); // 주황색
+        }
+
+        String imagePath = "src/main/resources/images/" + imageName;
+        File imgFile = new File(imagePath);
+
         int centerX = getWidth() / 2 + xOffset;
         int centerY = getHeight() / 2 + yOffset;
 
-        g.setColor(Color.BLACK);
-        
-        String emotionText = "";
-        if (currentState == CharacterState.URGENT) {
-            g.setColor(Color.RED);
-            emotionText = "과제해!! 빨리!!! (🔥)";
-        } else if (currentState == CharacterState.DEPRESSED) {
-            g.setColor(Color.GRAY);
-            emotionText = "할 일이 없네... (💧)";
-        } else {
-            g.setColor(Color.ORANGE);
-            emotionText = "평-온 (🧅)";
-        }
+        if (imgFile.exists()) {
+            ImageIcon icon = new ImageIcon(imagePath);
+            Image img = icon.getImage();
 
-        // 임시 캐릭터 (동그라미)
-        g.fillOval(centerX - 25, centerY - 25, 50, 50);
+            // 캐릭터 이미지 크기 (적당한 비율로 조정)
+            int imgW = 120; 
+            int imgH = 120;
+            int drawX = centerX - (imgW / 2);
+            int drawY = centerY - (imgH / 2);
+
+            // ImageIcon의 이미지를 넘기면 GIF 애니메이션도 자동으로 렌더링됩니다.
+            g.drawImage(img, drawX, drawY, imgW, imgH, this);
+        } else {
+            // 이미지가 없을 때를 대비한 임시 도형
+            g.fillOval(centerX - 25, centerY - 25, 50, 50);
+        }
         
-        // 텍스트 그리기
-        g.setColor(Color.BLACK);
-        g.drawString(emotionText, centerX - 40, centerY - 35);
+        // 텍스트 그리기 (캐릭터 머리 위쪽에 중앙 정렬하여 배치)
+        g.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        FontMetrics fm = g.getFontMetrics();
+        int textWidth = fm.stringWidth(emotionText);
+        g.drawString(emotionText, centerX - (textWidth / 2), centerY - 70);
     }
 }

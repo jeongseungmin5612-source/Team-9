@@ -6,10 +6,8 @@ import java.io.File;
 
 public class ProgressOnionPanel extends JPanel {
     
-    // TODO: 추후 Controller에서 실제 과제 진행도를 계산하여 이 값을 업데이트해야 합니다.
-    // 현재는 화면 테스트를 위해 임시로 50.0%로 고정해 두었습니다.
-    private double progressPercentage = 50.0; 
-
+    // 현재 과제 진행도 (기본값 0.0%)
+    private double progressPercentage = 0.0;
     public ProgressOnionPanel() {
         // 패널 기본 크기 설정
         setPreferredSize(new Dimension(300, 300));
@@ -40,9 +38,31 @@ public class ProgressOnionPanel extends JPanel {
             stageIndex = 5; // 100%일 때 인덱스 초과 방지
         }
 
-        // 이미지 파일명 설정 (onion_stage1.png ~ onion_stage6.png)
-        int currentStage = stageIndex + 1;
-        String imageName = "onion_stage" + currentStage + ".png";
+        // 이미지 파일명 설정 (팀원 제공 이미지 반영)
+        // 진행도가 높을수록 건강한 양파(Lv1)이고, 진행도가 낮을수록 아픈 양파(Lv6)가 되도록 매핑
+        String imageName;
+        switch (stageIndex) {
+            case 5: // 83~100%: 가장 건강함
+                imageName = "Lv1_onion_happy.gif";
+                break;
+            case 4: // 66~83%
+                imageName = "Lv2_onion_lying.gif";
+                break;
+            case 3: // 50~66%
+                imageName = "Lv3_onion_sick.gif";
+                break;
+            case 2: // 33~50%
+                imageName = "Lv4_onion_upset.gif";
+                break;
+            case 1: // 16~33%
+                imageName = "Lv5_onion_sad.gif";
+                break;
+            case 0: // 0~16%: 가장 상태 안 좋음
+            default:
+                imageName = "Lv6_onion_dying.gif";
+                break;
+        }
+
         String imagePath = "src/main/resources/images/" + imageName;
 
         File imgFile = new File(imagePath);
@@ -64,7 +84,7 @@ public class ProgressOnionPanel extends JPanel {
             g2d.setFont(new Font("맑은 고딕", Font.BOLD, 14));
             g2d.drawString("이미지 파일 없음: " + imageName, width / 2 - 80, height / 2 - 20);
             g2d.drawString("현재 진행도: " + progressPercentage + "%", width / 2 - 60, height / 2 + 10);
-            g2d.drawString("현재 단계: " + currentStage + " / 6 단계", width / 2 - 60, height / 2 + 40);
+            g2d.drawString("현재 단계: " + (stageIndex + 1) + " / 6 단계", width / 2 - 60, height / 2 + 40);
         }
     }
 }
