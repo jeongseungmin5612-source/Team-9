@@ -19,6 +19,7 @@ import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.Window;
 import java.awt.event.MouseAdapter;
@@ -26,19 +27,20 @@ import java.awt.event.MouseEvent;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 월간 캘린더 화면 (UC1 캘린더 조회). 날짜 칸을 누르면 날짜 상세 창이 열린다. */
 public class CalendarPanel extends JPanel implements ScheduleListener {
     private static final int MAX_CHIPS = 3;
 
     private final ScheduleController controller;
     private YearMonth currentMonth = YearMonth.now();
     private final JLabel monthLabel = new JLabel();
-    private final JPanel grid = new JPanel(new GridLayout(0, 7));   // 행 수는 달마다 5~6줄 자동
+    private final JPanel grid = new JPanel(new GridLayout(0, 7));
 
     public CalendarPanel(ScheduleController controller) {
         this.controller = controller;
@@ -80,8 +82,46 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
         nav.add(next);
         bar.add(nav, BorderLayout.WEST);
 
-        JPanel legend = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 10));
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         legend.setOpaque(false);
+
+        // [수정] 되돌리기 버튼 (깨짐 방지 명확한 텍스트 표기)
+        JButton undoBtn = new JButton("되돌리기");
+        undoBtn.setFont(UiStyle.font(12, true));
+        undoBtn.setBackground(new Color(108, 117, 125));
+        undoBtn.setForeground(Color.WHITE);
+        undoBtn.setOpaque(true);
+        undoBtn.setContentAreaFilled(true);
+        undoBtn.setBorderPainted(false);
+        undoBtn.setFocusPainted(false);
+        undoBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        undoBtn.addActionListener(e -> {
+            boolean undone = controller.undo();
+            if (undone) {
+                JOptionPane.showMessageDialog(this, "이전 일정 상태로 되돌렸습니다.", "되돌리기 성공", JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                JOptionPane.showMessageDialog(this, "더 이상 되돌릴 작업이 없습니다.", "되돌리기", JOptionPane.INFORMATION_MESSAGE);
+            }
+        });
+
+        // [수정] 저장 버튼
+        JButton saveBtn = new JButton("저장");
+        saveBtn.setFont(UiStyle.font(12, true));
+        saveBtn.setBackground(new Color(40, 167, 69));
+        saveBtn.setForeground(Color.WHITE);
+        saveBtn.setOpaque(true);
+        saveBtn.setContentAreaFilled(true);
+        saveBtn.setBorderPainted(false);
+        saveBtn.setFocusPainted(false);
+        saveBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        saveBtn.addActionListener(e -> {
+            controller.save();
+            JOptionPane.showMessageDialog(this, "현재 일정 상태가 저장되었습니다.", "저장 완료", JOptionPane.INFORMATION_MESSAGE);
+        });
+
+        legend.add(undoBtn);
+        legend.add(saveBtn);
+
         for (ScheduleType t : ScheduleType.values()) legend.add(UiStyle.legend(t));
         JLabel doneNote = new JLabel("<html><s>취소선</s> = 완료</html>");
         doneNote.setFont(UiStyle.font(12, false));
@@ -119,17 +159,31 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
         monthLabel.setText(month.getYear() + "년 " + month.getMonthValue() + "월");
 
         Map<LocalDate, List<Schedule>> byDate = new HashMap<>();
-        // 앞뒤 달 칸에도 일정이 보이도록 3달치를 읽는다
         for (YearMonth m : new YearMonth[]{month.minusMonths(1), month, month.plusMonths(1)}) {
             for (Schedule s : controller.loadMonth(m)) {
                 byDate.computeIfAbsent(s.getDate(), k -> new ArrayList<>()).add(s);
             }
         }
 
+        Comparator<Schedule> ascComparator = (s1, s2) -> {
+            if (s1.getStart() != null && s2.getStart() != null) {
+                return s1.getStart().compareTo(s2.getStart());
+            } else if (s1.getStart() != null) {
+                return -1;
+            } else if (s2.getStart() != null) {
+                return 1;
+            }
+            return s1.getTitle().compareTo(s2.getTitle());
+        };
+
+        for (List<Schedule> list : byDate.values()) {
+            list.sort(ascComparator);
+        }
+
         grid.removeAll();
         LocalDate first = month.atDay(1);
-        int lead = first.getDayOfWeek().getValue() % 7;              // 일요일 시작
-        int cells = (lead + month.lengthOfMonth() + 6) / 7 * 7;      // 5줄 또는 6줄
+        int lead = first.getDayOfWeek().getValue() % 7;
+        int cells = (lead + month.lengthOfMonth() + 6) / 7 * 7;
         LocalDate start = first.minusDays(lead);
         for (int i = 0; i < cells; i++) {
             LocalDate d = start.plusDays(i);
@@ -139,7 +193,6 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
         grid.repaint();
     }
 
-    /** 날짜 상세 창을 열고, 거기서 일정을 고르면 일정 상세 창을 연다 */
     public void openDayDetail(LocalDate date) {
         Schedule picked = new DayDetailDialog(owner(), controller).showDay(date);
         if (picked != null) openScheduleDetail(picked);
@@ -149,11 +202,11 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
         new ScheduleDetailDialog(owner(), controller).showSchedule(s);
     }
 
-    /** 상단 [+ 일정 추가] → 새 일정 등록 */
     public void openNewSchedule() {
         ScheduleFormDialog form = new ScheduleFormDialog(owner());
         Schedule s = form.showForm(null);
         if (s == null) return;
+
         boolean ok = s.getType() == ScheduleType.EXAM
                 ? controller.addExam(s, form.getGoal())
                 : controller.addSchedule(s);
@@ -166,7 +219,6 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
 
     private Window owner() { return SwingUtilities.getWindowAncestor(this); }
 
-    /** 날짜 한 칸 */
     private final class DayCell extends JPanel {
         DayCell(LocalDate date, boolean inMonth, List<Schedule> items) {
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -177,7 +229,6 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
                     BorderFactory.createEmptyBorder(5, 6, 5, 6)));
             setPreferredSize(new Dimension(120, 96));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            getAccessibleContext().setAccessibleName(date + " 상세 보기");
 
             JLabel num = new JLabel(String.valueOf(date.getDayOfMonth()));
             num.setFont(UiStyle.font(13, today));
@@ -195,7 +246,7 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
             }
             if (items.size() > MAX_CHIPS) {
                 JLabel more = new JLabel("+" + (items.size() - MAX_CHIPS) + "개 더");
-                more.setFont(UiStyle.font(11, false));
+                more.setFont(UiStyle.font(10, false));
                 more.setForeground(UiStyle.MUTED);
                 more.setAlignmentX(Component.LEFT_ALIGNMENT);
                 add(more);
@@ -210,16 +261,29 @@ public class CalendarPanel extends JPanel implements ScheduleListener {
             Color[] c = UiStyle.typeColors(s.getType());
             String title = s.getType() == ScheduleType.EXAM && !s.getTitle().endsWith("시험")
                     ? s.getTitle() + " 시험" : s.getTitle();
-            String text = escape(title);
+
+            DateTimeFormatter tf = DateTimeFormatter.ofPattern("HH:mm");
+            String timeRange = "";
+            if (s.getStart() != null && s.getEnd() != null) {
+                timeRange = " (" + s.getStart().format(tf) + "~" + s.getEnd().format(tf) + ")";
+            } else if (s.getStart() != null) {
+                timeRange = " (" + s.getStart().format(tf) + ")";
+            }
+
+            String displayText = "• " + title + timeRange;
+            String text = escape(displayText);
+
             JLabel l = new JLabel(s.isDone() ? "<html><s>" + text + "</s></html>" : text);
-            l.setFont(UiStyle.font(12, false));
+            
+            // [핵심 수정] 일정 칩 폰트 크기 10px로 축소하여 달력 칸 안에서 가독성 확보
+            l.setFont(new Font("맑은 고딕", Font.PLAIN, 10));
             l.setOpaque(true);
             l.setBackground(c[0]);
             l.setForeground(c[1]);
-            l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            l.setBorder(BorderFactory.createEmptyBorder(1, 4, 1, 4));
             l.setAlignmentX(Component.LEFT_ALIGNMENT);
             l.setMaximumSize(new Dimension(Integer.MAX_VALUE, l.getPreferredSize().height));
-            l.setToolTipText(s.getTitle());
+            l.setToolTipText(displayText);
             return l;
         }
     }
