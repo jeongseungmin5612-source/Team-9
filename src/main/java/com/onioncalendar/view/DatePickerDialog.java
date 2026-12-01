@@ -20,8 +20,8 @@ public class DatePickerDialog extends JDialog {
 
     public DatePickerDialog(JDialog parent, LocalDate initialDate) {
         super(parent, "날짜 선택", true);
-        this.selectedDate = initialDate;
-        this.viewYearMonth = YearMonth.from(initialDate);
+        this.selectedDate = (initialDate != null) ? initialDate : LocalDate.now();
+        this.viewYearMonth = YearMonth.from(this.selectedDate);
 
         setSize(300, 320);
         setLocationRelativeTo(parent);
@@ -32,6 +32,7 @@ public class DatePickerDialog extends JDialog {
         header.setBackground(COLOR_NAVY);
         header.setBorder(new EmptyBorder(6, 10, 6, 10));
 
+        // [수정] 분명한 글자표기("<", ">")로 세팅
         JButton prevBtn = new JButton("<");
         JButton nextBtn = new JButton(">");
         setNavBtnStyle(prevBtn);
@@ -71,12 +72,16 @@ public class DatePickerDialog extends JDialog {
         renderCalendar();
     }
 
+    /**
+     * [수정된 스타일 처리] 버튼 크기(36x24) 및 여백(Insets) 조정을 통해 "..." 말줄임 현상을 해결합니다.
+     */
     private void setNavBtnStyle(JButton btn) {
-        btn.setFont(new Font("맑은 고딕", Font.BOLD, 11));
+        btn.setFont(new Font("맑은 고딕", Font.BOLD, 12));
         btn.setBackground(Color.WHITE);
         btn.setForeground(COLOR_NAVY);
         btn.setFocusPainted(false);
-        btn.setPreferredSize(new Dimension(30, 22));
+        btn.setMargin(new Insets(0, 0, 0, 0));             // 내외부 여백 제거
+        btn.setPreferredSize(new Dimension(36, 24));        // 너비를 36px로 확충하여 텍스트 잘림 방지
     }
 
     /**

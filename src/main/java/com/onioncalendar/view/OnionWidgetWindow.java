@@ -1,5 +1,7 @@
 package com.onioncalendar.view;
 
+import com.onioncalendar.controller.ScheduleController;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -19,6 +21,24 @@ public class OnionWidgetWindow extends JWindow {
     private final JPanel contentPanel;
     private Color currentThemeColor = new Color(235, 165, 65);
 
+    /**
+     * [핵심] ScheduleController와 클릭 콜백을 인자로 받는 연동용 생성자
+     */
+    public OnionWidgetWindow(ScheduleController controller, Runnable onClickCallback) {
+        this(onClickCallback);
+        if (controller != null) {
+            int progress = controller.getOnionStatus().progress();
+            updateOnionStage(progress);
+            controller.addListener(() -> {
+                int updatedProg = controller.getOnionStatus().progress();
+                updateOnionStage(updatedProg);
+            });
+        }
+    }
+
+    /**
+     * 기본 생성자 (클릭 콜백 전달)
+     */
     public OnionWidgetWindow(Runnable onClickCallback) {
         setSize(180, 230);
         setBackground(new Color(0, 0, 0, 0)); // 투명 배경
@@ -116,7 +136,7 @@ public class OnionWidgetWindow extends JWindow {
             }
         }
 
-        return null; // 이미지 파일이 없을 경우 null
+        return null;
     }
 
     /**
@@ -170,7 +190,6 @@ public class OnionWidgetWindow extends JWindow {
             onionImageLabel.setIcon(new ImageIcon(scaled));
             onionImageLabel.setText("");
         } else {
-            // 이미지 없을 시 대체 아스키 아트 표기
             onionImageLabel.setIcon(null);
             onionImageLabel.setText("<html><pre style='font-family:monospace;font-size:10px;color:" 
                     + String.format("#%06x", themeColor.getRGB() & 0xFFFFFF) + ";'>"
