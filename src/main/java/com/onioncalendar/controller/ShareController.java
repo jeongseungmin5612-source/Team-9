@@ -95,10 +95,15 @@ public class ShareController {
         return true;
     }
 
-    /** 나 + 고른 친구들의 공통 공강시간 */
+/** 나 + 고른 친구들의 공통 공강시간 */
     public FreeTimeResult findCommonFreeTime(List<Friend> friends, LocalDate week, LocalTime from, LocalTime to) {
         List<List<TimeBlock>> blocks = new ArrayList<>();
-        blocks.add(scheduleBook.getAll());
+        
+        // [수정] scheduleBook의 모든 TimeBlock(수업+일정)을 List<TimeBlock> 형태로 담아 추가
+        List<TimeBlock> myBlocks = new ArrayList<>(scheduleBook.getSchedules());
+        myBlocks.addAll(scheduleBook.getLectures());
+        blocks.add(myBlocks);
+
         for (Friend f : friends) blocks.add(f.getBlocks());
         return finder.findFreeTime(blocks, week, from, to);
     }

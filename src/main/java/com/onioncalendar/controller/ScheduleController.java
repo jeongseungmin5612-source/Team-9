@@ -16,7 +16,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 캘린더·일정 화면과 데이터(ScheduleBook)를 잇는 컨트롤러. 바뀔 때마다 파일에 저장한다. */
+/** 캘린더·일정 화면과 데이터(ScheduleBook)를 잇는 컨트롤러. */
 public class ScheduleController {
     private final ScheduleBook book;
     private final ScheduleRepository repository;
@@ -30,6 +30,9 @@ public class ScheduleController {
         this.planner = planner;
     }
 
+    /** 데이터북 객체 반환 */
+    public ScheduleBook getBook() { return book; }
+
     public List<Schedule> loadMonth(YearMonth month) { return book.findByMonth(month); }
 
     public List<TimeBlock> loadDay(LocalDate date) { return book.findByDate(date); }
@@ -41,14 +44,16 @@ public class ScheduleController {
             lastError = "\"" + overlap.getSubject() + "\" 수업과 시간이 겹칩니다.";
             return false;
         }
+        book.backup(); // 스냅샷 백업
         book.add(l);
-        saveAndNotify();
+        notifyChanged();
         return true;
     }
 
     /** 수업 수정: old를 지우고 updated를 넣는다. 겹치면 그대로 두고 false. */
     public boolean updateLecture(Lecture old, Lecture updated) {
         if (!validate(updated)) return false;
+        book.backup();
         book.removeLecture(old);
         Lecture overlap = book.findOverlap(updated);
         if (overlap != null) {
@@ -57,27 +62,29 @@ public class ScheduleController {
             return false;
         }
         book.add(updated);
-        saveAndNotify();
+        notifyChanged();
         return true;
     }
 
     public void deleteLecture(Lecture l) {
+        book.backup();
         book.removeLecture(l);
-        saveAndNotify();
+        notifyChanged();
     }
 
     /** 시간표 화면용: 등록된 수업 전체 */
     public List<Lecture> getLectures() { return book.getLectures(); }
 
-    /** 과제·개인 일정 추가. 시험은 addExam을 쓴다. */
+    /** 정현국:과제·개인 일정 추가. 시험은 addExam을 쓴다. (자동 저장 제거 -> 수동 저장) */
     public boolean addSchedule(Schedule s) {
         if (s.getType() == ScheduleType.EXAM || s.getType() == ScheduleType.STUDY) {
             throw new IllegalArgumentException("시험은 addExam, 공부 일정은 StudyPlanner로 추가");
         }
         if (!validate(s)) return false;
+        book.backup(); // 되돌리기용 백업
         s.setDone(false);
         book.add(s);
-        saveAndNotify();
+        notifyChanged(); // 화면 갱신만 수행
         return true;
     }
 
@@ -85,25 +92,44 @@ public class ScheduleController {
     public boolean addExam(Schedule exam, StudyGoal goal) {
         if (exam.getType() != ScheduleType.EXAM) throw new IllegalArgumentException("시험이 아님");
         if (!validate(exam)) return false;
+        book.backup(); // 되돌리기용 백업
         book.add(exam);
         if (goal != null) for (Schedule st : planner.allocate(exam, goal)) book.add(st);
-        saveAndNotify();
+        notifyChanged(); // 화면 갱신만 수행
         return true;
     }
 
+    /** [되돌리기 기능] 이전 데이터 상태로 복원 */
+    public boolean undo() {
+        boolean ok = book.undo();
+        if (ok) {
+            notifyChanged();
+        }
+        return ok;
+    }
+
+    /** [수동 저장 기능] 상단 [💾 저장] 버튼 클릭 시 파일에 기록 */
+    public void save() {
+        if (repository != null && book != null) {
+            repository.save(book);
+        }
+    }
+
     public void setDone(Schedule s, boolean done) {
+        book.backup();
         s.setDone(done);
-        saveAndNotify();
+        notifyChanged();
     }
 
     /**
-     * 수정한 내용을 반영한다. updated는 원래 일정과 id가 같은 새 객체다.
-     * 시험이고 goal이 있으면 안 한 공부 일정을 지우고 다시 할당한다. (UC4 2-3)
+- 수정한 내용을 반영한다. updated는 원래 일정과 id가 같은 새 객체다.
+- 시험이고 goal이 있으면 안 한 공부 일정을 지우고 다시 할당한다. (UC4 2-3)
      */
     public boolean updateSchedule(Schedule updated, StudyGoal goal) {
         if (!validate(updated)) return false;
         Schedule old = findById(updated.getId());
         if (old == null) { lastError = "수정할 일정을 찾을 수 없습니다."; return false; }
+        book.backup();
         updated.setDone(old.isDone());
         book.remove(old);
         book.add(updated);
@@ -111,15 +137,16 @@ public class ScheduleController {
             book.removeUndoneStudy(updated.getId());
             for (Schedule st : planner.allocate(updated, goal)) book.add(st);
         }
-        saveAndNotify();
+        notifyChanged();
         return true;
     }
 
     /** 삭제. 시험이면 그 시험으로 만든 안 한 공부 일정도 함께 지운다. (UC4 2-4) */
     public void deleteSchedule(Schedule s) {
+        book.backup();
         book.remove(s);
         if (s.getType() == ScheduleType.EXAM) book.removeUndoneStudy(s.getId());
-        saveAndNotify();
+        notifyChanged();
     }
 
     public OnionStatus getOnionStatus() {
@@ -162,11 +189,6 @@ public class ScheduleController {
             return false;
         }
         return true;
-    }
-
-    private void saveAndNotify() {
-        repository.save(book);
-        notifyChanged();
     }
 
     private void notifyChanged() {
