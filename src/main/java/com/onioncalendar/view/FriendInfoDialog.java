@@ -172,10 +172,11 @@ public class FriendInfoDialog extends JDialog {
                 BorderFactory.createDashedBorder(new Color(0xB7C2D1), 2, 6, 4, true),
                 BorderFactory.createEmptyBorder(14, 14, 14, 14)));
         box.setPreferredSize(new Dimension(240, 10));
-        JTextArea art = new JTextArea(Onion.getAsciiArt(stage));   // 그림은 양파 파트(정승민)에서 채움
-        art.setEditable(false);
+        ProgressOnionPanel art = new ProgressOnionPanel();       // 메인 화면과 같은 양파 그림
+        art.updateProgress(f.getProgress());
         art.setOpaque(false);
-        art.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        art.setPreferredSize(new Dimension(200, 200));
+        art.setMaximumSize(new Dimension(200, 200));
         art.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel pct = new JLabel(f.getProgress() == Onion.NO_DATA ? "-" : f.getProgress() + "%");
         pct.setFont(UiStyle.font(28, true));
@@ -200,12 +201,7 @@ public class FriendInfoDialog extends JDialog {
     }
 
     private static String stageName(OnionStage s) {
-        switch (s) {
-            case FRESH: return "싱싱한 양파";
-            case WILTED: return "시든 양파";
-            case ROTTEN: return "썩은 양파";
-            default: return "진행도 정보 없음";
-        }
+        return s == OnionStage.DEFAULT ? "진행도 정보 없음" : s.getLabel();
     }
 
     private static final class Item {

@@ -12,9 +12,6 @@ import com.onioncalendar.view.MainFrame;
 import com.onioncalendar.view.SharePanel;
 import com.onioncalendar.view.TimetablePanel;
 
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import java.awt.BorderLayout;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -44,7 +41,6 @@ public class ScheduleApp {
         });
         frame.addPanel(MainFrame.SHARE, share);
         frame.addPanel(MainFrame.FREE_TIME, freeTime);
-        frame.addPanel(MainFrame.SETTINGS, placeholder("설정 화면 (정승민 파트)"));
         frame.getAddButton().addActionListener(e -> calendar.openNewSchedule());
     }
 
@@ -68,13 +64,4 @@ public class ScheduleApp {
     public ShareController getShareController() { return shareController; }
 
     public MainFrame getFrame() { return frame; }
-
-    private static JPanel placeholder(String text) {
-        JPanel p = new JPanel(new BorderLayout());
-        p.setOpaque(false);
-        JLabel l = new JLabel(text, JLabel.CENTER);
-        l.setFont(com.onioncalendar.view.UiStyle.font(16, false));
-        p.add(l, BorderLayout.CENTER);
-        return p;
-    }
 }

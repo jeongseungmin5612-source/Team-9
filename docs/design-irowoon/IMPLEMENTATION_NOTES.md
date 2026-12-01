@@ -68,6 +68,8 @@ java -cp out com.onioncalendar.Main
 | 24 | 추천 → 일정 추가 | 일정 등록 화면 재사용 | 제목만 묻는 간단 입력창(기본 "팀플 회의") → 개인 일정으로 저장 | 현국 화면이 아직 없어서. 교체 시 `FreeTimePanel.addAsSchedule()`만 바꾸면 됨 |
 | 25 | `MainFrame` | 화면 4개 | `FREE_TIME` 카드 추가 (상단 탭은 "공유"가 켜진 상태) | 공강시간 찾기는 공유 화면에서 들어가는 하위 화면 |
 | 26 | 내보내기 이름 | 매번 입력 | `Preferences`에 마지막 이름 기억 | 같은 이름으로 보내야 친구 쪽에서 덮어쓰기가 됨 |
+| 27 | `OnionStage` | FRESH / WILTED / ROTTEN (80%·50% 기준 3단계) | **LV1~LV6 + DEFAULT** (약 16.7%씩 6구간). 기준은 `Onion.getStage` 한 곳, 그림은 `ProgressOnionPanel.imageOf(stage)` | 양파 그림이 6장이라 팀 결정 (12/1). 메인 화면과 친구 정보 창이 같은 기준을 쓰게 통합 |
+| 28 | `Onion.getAsciiArt` | 단계별 아스키 아트 | **삭제**. 친구 정보 창도 `ProgressOnionPanel` 그림 사용 | 그림 파일로 대체됨 |
 
 ## GUI 초안과 달라진 것
 

@@ -20,12 +20,11 @@ import java.awt.RenderingHints;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 메인 창. 상단 메뉴(캘린더/시간표/공유/설정)와 CardLayout으로 화면을 바꾼다. */
+/** 메인 창. 상단 메뉴(캘린더/시간표/공유)와 CardLayout으로 화면을 바꾼다. */
 public class MainFrame extends JFrame {
     public static final String CALENDAR = "calendar";
     public static final String TIMETABLE = "timetable";
     public static final String SHARE = "share";
-    public static final String SETTINGS = "settings";
     /** 공유 화면에서 들어가는 공통 공강시간 화면 (상단 메뉴에는 없음, 공유 메뉴가 선택된 상태) */
     public static final String FREE_TIME = "freetime";
 
@@ -60,7 +59,7 @@ public class MainFrame extends JFrame {
         brand.setForeground(Color.WHITE);
         left.add(brand);
         left.add(Box.createHorizontalStrut(20));
-        String[][] menus = {{CALENDAR, "캘린더"}, {TIMETABLE, "시간표"}, {SHARE, "공유"}, {SETTINGS, "설정"}};
+        String[][] menus = {{CALENDAR, "캘린더"}, {TIMETABLE, "시간표"}, {SHARE, "공유"}};
         for (String[] m : menus) {
             NavButton b = new NavButton(m[1]);
             b.addActionListener(e -> showPanel(m[0]));
