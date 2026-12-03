@@ -10,16 +10,18 @@ import java.util.List;
 public class Onion {
     /** 양파 단계 수 (LV1~LV6). 진행도를 이 수만큼 같은 폭으로 나눈다 */
     public static final int STAGE_COUNT = 6;
-    /** 최근 며칠을 셀지 (오늘 포함) */
-    public static final int WINDOW_DAYS = 14;
+    /** 오늘 기준 앞뒤로 며칠을 셀지: 지난 7일 + 오늘 + 앞으로 7일 */
+    public static final int PAST_DAYS = 7;
+    public static final int FUTURE_DAYS = 7;
     /** 셀 일정이 없을 때 calcProgress가 돌려주는 값 */
     public static final int NO_DATA = -1;
 
     private Onion() { }
 
     /**
-     * 최근 14일 과제·공부 일정의 완료 비율(0~100).
-     * 어제까지 일정은 모두 세고, 오늘 일정은 완료한 것만 센다. 셀 일정이 없으면 NO_DATA.
+     * 지난 7일 ~ 앞으로 7일 과제·공부 일정의 완료 비율(0~100).
+     * 아직 날짜가 안 된 일정도 "해야 할 일"로 세므로, 일정을 추가하면 양파가 나빠지고
+     * 완료할수록 좋아진다. 셀 일정이 없으면 NO_DATA(기본 양파).
      */
     public static int calcProgress(List<Schedule> items, LocalDate today) {
         int total = 0, done = 0;
@@ -32,13 +34,11 @@ public class Onion {
         return (int) Math.round(done * 100.0 / total);
     }
 
-    /** calcProgress가 세는 일정인가 */
+    /** calcProgress가 세는 일정인가: 과제·공부이고, 날짜가 오늘-7일 ~ 오늘+7일 안 */
     public static boolean isCounted(Schedule s, LocalDate today) {
         if (s.getType() != ScheduleType.ASSIGNMENT && s.getType() != ScheduleType.STUDY) return false;
         LocalDate d = s.getDate();
-        LocalDate from = today.minusDays(WINDOW_DAYS - 1);
-        if (d.isBefore(from) || d.isAfter(today)) return false;
-        return d.isBefore(today) || s.isDone();
+        return !d.isBefore(today.minusDays(PAST_DAYS)) && !d.isAfter(today.plusDays(FUTURE_DAYS));
     }
 
     /**

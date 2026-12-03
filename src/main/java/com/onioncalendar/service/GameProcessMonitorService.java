@@ -17,7 +17,7 @@ public class GameProcessMonitorService {
     private ScheduleBook scheduleBook;
     
     // 감지할 게임 프로세스 이름들
-    private final String[] gameProcesses = {"LeagueClient.exe", "Valorant.exe", "Overwatch.exe"};
+    private final String[] gameProcesses = {"LeagueClient.exe", "Valorant.exe", "Overwatch.exe", "Steam.exe"};
 
     public GameProcessMonitorService(ScheduleBook scheduleBook) {
         this.scheduleBook = scheduleBook;

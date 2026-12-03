@@ -43,7 +43,7 @@ java -cp out com.onioncalendar.Main
 | # | 위치 | 다이어그램 | 구현 | 이유 |
 | --- | --- | --- | --- | --- |
 | 1 | `Onion.calcProgress` | `int` 반환 | 셀 일정이 없으면 `Onion.NO_DATA(-1)` 반환. `getStage(-1)`은 DEFAULT | "일정 없음(기본 양파)"과 "0%(썩은 양파)"를 구분해야 함 (UC11 1-1) |
-| 2 | `Onion` | 상수 2개 | `WINDOW_DAYS = 14`, `NO_DATA`, `isCounted(s, today)` 추가 | 14일 기준을 한곳에 두고, 완료 수 계산에서 재사용 |
+| 2 | `Onion` | 상수 2개 | `PAST_DAYS = 7`, `FUTURE_DAYS = 7`, `NO_DATA`, `isCounted(s, today)` 추가 (처음엔 최근 14일 → I14에서 변경) | 기간 기준을 한곳에 두고, 완료 수 계산에서 재사용 |
 | 3 | `Onion.getBubble/getAsciiArt` | 양파 파트 | 임시 문구만 넣음 | **승민 파트**에서 채울 자리 |
 | 4 | `Schedule` | getter 일부 | `getDate()`, `isTimed()`, `copy()`, setter 추가 | 과제처럼 `start`가 없는 일정의 날짜는 `end` 기준. `copy()`는 내보내기 때 원본 보호용 |
 | 5 | `ScheduleBook` | `remove(s: Schedule)` | `removeLecture(l)`, `getSchedules()`, `getLectures()` 추가 | 시간표 수업 삭제와 저장에 필요 |
@@ -120,6 +120,7 @@ java -cp out com.onioncalendar.Main
 | I11 | `StartupManager` | 레지스트리 Run 키에 java 명령을 직접 등록 → 부팅 시 작업 폴더가 달라 `data/`·이미지 경로가 어긋나고, 작업 관리자에 "Windows 명령 처리기" 등 엉뚱한 이름으로 보임. 등록 여부 확인 기능 없음 | 시작프로그램 폴더에 **`CAMPLE.lnk` 바로가기**를 만드는 방식으로 변경 (시작 위치 = 프로젝트 폴더, `javaw`라 콘솔 창 없음). `isRegistered()` 추가, 예전 레지스트리 항목은 자동 정리. **Windows에서 직접 확인 필요** |
 | I12 | `ScheduleItem`, `Snapshot` | 어디서도 쓰지 않음 (되돌리기는 `ScheduleBook` 자체 기록 사용) | 삭제 |
 | I13 | `MainFrame`, `Main` 설정 | 설정이 상단 메뉴 탭 하나를 차지하는데 내용은 체크박스 몇 개라 화면이 비어 보임 | 설정 탭 삭제(`MainFrame.SETTINGS` 제거) → 상단 오른쪽 작은 **[설정] 버튼**(톱니 아이콘) → **설정 팝업**. 항목: 부팅 시 자동 실행, 위젯 항상 위, 게임 감시 켜기/끄기 |
+| I14 | `Onion.calcProgress` 진행도 규칙 | 최근 14일 중 지난 일정 + 오늘 완료한 일정만 셈 → 앞으로의 일정은 반영 안 되고, 지난 일정이 없으면 일정을 추가해도 계속 기본 양파 | **지난 7일 ~ 오늘 ~ 앞으로 7일**의 과제·공부 일정 전체 중 완료 비율로 변경 (팀 결정 12/3). 일정 추가 → 양파 나빠짐, 완료할수록 좋아짐. 일정이 없으면 기본 양파. 시험·개인 일정은 기존대로 제외 |
 
 남은 확인 사항
 - `CharacterPetPanel`은 위젯으로 대체되어 지금은 쓰이지 않는다 (승민 확인 후 삭제 여부 결정).
