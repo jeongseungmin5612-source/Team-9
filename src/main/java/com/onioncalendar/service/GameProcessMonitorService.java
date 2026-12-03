@@ -20,7 +20,7 @@ public class GameProcessMonitorService {
 
     // 정확히 일치하는 프로세스 이름만 (소문자). 실제 게임 본체 이름을 추가하세요.
     private static final Set<String> GAME_PROCESSES = Set.of(
-            "league of legends.exe", "valorant-win64-shipping.exe", "overwatch.exe");
+            "league of legends.exe", "valorant-win64-shipping.exe", "overwatch.exe", "Steam.exe");
 
     // 이번 "게임 실행 세션"에서 이미 알림을 띄웠는지
     private boolean alertedThisSession = false;
