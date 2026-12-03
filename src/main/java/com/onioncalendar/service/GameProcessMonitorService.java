@@ -18,12 +18,17 @@ public class GameProcessMonitorService {
     private Timer timer;
     private final ScheduleBook scheduleBook;
 
-    // 정확히 일치하는 프로세스 이름만 (소문자). 실제 게임 본체 이름을 추가하세요.
+    // 정확히 일치하는 프로세스 이름만 (대소문자 무시). 실제 게임 본체 이름을 추가하세요.
     private static final Set<String> GAME_PROCESSES = Set.of(
-            "league of legends.exe", "valorant-win64-shipping.exe", "overwatch.exe", "Steam.exe");
+            "League of legends.exe", "Valorant-win64-shipping.exe", "Overwatch.exe", "Steam.exe");
 
-    // 이번 "게임 실행 세션"에서 이미 알림을 띄웠는지
-    private boolean alertedThisSession = false;
+    /** 게임을 계속 켜두면 이 간격마다 다시 경고 (5분) */
+    private static final long REALERT_MS = 10 * 1000L;
+
+    // 마지막 경고창을 닫은 시각 (0 = 이번 게임 실행 중엔 아직 경고 안 함)
+    private volatile long lastAlertClosedAt = 0;
+    // 경고창이 지금 떠 있는지 (떠 있는 동안 겹쳐서 또 띄우지 않음)
+    private volatile boolean alertShowing = false;
 
     public GameProcessMonitorService(ScheduleBook scheduleBook) {
         this.scheduleBook = scheduleBook;
@@ -46,16 +51,23 @@ public class GameProcessMonitorService {
     private void check() {
         boolean running = isGameRunning();
         if (!running) {
-            alertedThisSession = false;   // 게임이 꺼지면 리셋
+            lastAlertClosedAt = 0;          // 게임을 끄면 리셋 → 다시 켜면 바로 경고
             return;
         }
-        if (alertedThisSession) return;   // 같은 세션에서는 한 번만
+        if (alertShowing) return;           // 경고창이 아직 떠 있으면 겹쳐 띄우지 않음
+        if (lastAlertClosedAt != 0
+                && System.currentTimeMillis() - lastAlertClosedAt < REALERT_MS) return;   // 닫은 지 5분 안 됨
         if (!hasAssignmentDueWithin24h()) return;
 
-        alertedThisSession = true;
+        alertShowing = true;
         SwingUtilities.invokeLater(() -> {
-            SoundUtil.playAlertSound();
-            AlertView.showGameAlert();
+            try {
+                SoundUtil.playAlertSound();
+                AlertView.showGameAlert();  // 사용자가 닫을 때까지 기다림
+            } finally {
+                lastAlertClosedAt = System.currentTimeMillis();   // 닫은 시점부터 5분 뒤 다시
+                alertShowing = false;
+            }
         });
     }
 
@@ -71,8 +83,10 @@ public class GameProcessMonitorService {
                     // CSV 첫 칼럼 = 이미지 이름: "Valorant.exe","1234",...
                     int end = line.indexOf("\",");
                     if (!line.startsWith("\"") || end < 0) continue;
-                    String name = line.substring(1, end).toLowerCase();
-                    if (GAME_PROCESSES.contains(name)) return true;
+                    String name = line.substring(1, end);
+                    for (String game : GAME_PROCESSES) {
+                        if (game.equalsIgnoreCase(name)) return true;   // 대소문자 무시하고 비교
+                    }
                 }
             }
         } catch (Exception e) {
