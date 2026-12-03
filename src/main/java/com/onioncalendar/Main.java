@@ -127,33 +127,46 @@ public class Main {
             mainFrame.getSettingsButton().addActionListener(e ->
                     showSettingsDialog(mainFrame, startupManager, onionWidget, monitorService, monitoring));
 
-            // ── 5. 트레이 아이콘 (메인 창을 닫아도 위젯과 함께 계속 실행, 종료는 트레이에서) ──
+            // ── 5. 완전 종료 (저장 → 감시 중지 → 위젯·트레이 제거 → 프로세스 종료) ──
             TrayManager trayManager = new TrayManager();
+            Runnable exitApp = () -> {
+                scheduleController.save();
+                monitorService.stopMonitoring();
+                if (onionWidget != null) onionWidget.dispose();
+                trayManager.removeTrayIcon();
+                System.exit(0);
+            };
+
+            // 트레이 아이콘 (우클릭: 열기 / 종료)
             boolean trayOk = trayManager.showTrayIcon(createTrayIcon(), "CAMPLE 일정 관리",
                     new TrayManager.TrayCallbacks() {
                         @Override
                         public void onShowCalendar() { showMainFrame.run(); }
 
                         @Override
-                        public void onExit() {
-                            scheduleController.save();
-                            monitorService.stopMonitoring();
-                            if (onionWidget != null) onionWidget.dispose();
-                            trayManager.removeTrayIcon();
-                            System.exit(0);
-                        }
+                        public void onExit() { exitApp.run(); }
                     });
 
-            // 메인 창을 닫으면 저장. 트레이가 없으면(지원 안 되는 환경) 앱도 같이 종료
+            // 메인 창 X 버튼 → "창만 닫기 / 완전히 종료 / 취소" 선택
+            mainFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
             mainFrame.addWindowListener(new WindowAdapter() {
                 @Override
-                public void windowClosed(WindowEvent e) {
-                    scheduleController.save();
-                    if (!trayOk) {
-                        monitorService.stopMonitoring();
-                        if (onionWidget != null) onionWidget.dispose();
-                        System.exit(0);
+                public void windowClosing(WindowEvent e) {
+                    String[] options = {"창만 닫기", "완전히 종료", "취소"};
+                    int choice = JOptionPane.showOptionDialog(mainFrame,
+                            "<html><b>CAMPLE을 어떻게 닫을까요?</b><br><br>"
+                                    + "· 창만 닫기: 양파 위젯과 트레이 아이콘은 계속 실행됩니다.<br>"
+                                    + "&nbsp;&nbsp;(위젯을 클릭하거나 트레이 아이콘으로 다시 열 수 있어요)<br>"
+                                    + "· 완전히 종료: 저장 후 위젯·트레이·게임 감시까지 모두 끕니다.</html>",
+                            "CAMPLE 종료", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                            null, options, options[0]);
+                    if (choice == 0) {
+                        scheduleController.save();
+                        mainFrame.setVisible(false);
+                    } else if (choice == 1) {
+                        exitApp.run();
                     }
+                    // 취소(2)나 창 닫기(-1)는 아무것도 안 함
                 }
             });
 
