@@ -12,7 +12,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Timer;
@@ -23,12 +22,9 @@ import java.util.TimerTask;
  * 강제 알림(소리 + 경고창)을 띄운다.
  */
 public class GameProcessMonitorService {
-    /** 실행 중이기만 하면 게임 실행으로 보는 프로세스 (대소문자 무시). */
+    /** 감시할 게임 실행 파일 이름 (대소문자 무시). 런처는 게임 없이도 실행되므로 넣지 않는다. */
     private static final List<String> GAME_PROCESSES = List.of(
-            "League of Legends.exe", "VALORANT-Win64-Shipping.exe", "Overwatch.exe");
-
-    /** 창이 떠 있을 때만 게임 실행으로 보는 프로세스. 트레이 상주 상태는 무시한다. */
-    private static final List<String> WINDOW_ONLY_PROCESSES = List.of("steam.exe");
+            "League of Legends.exe", "VALORANT-Win64-Shipping.exe", "Overwatch.exe","Steam.exe");
 
     /** 프로세스 확인 주기 */
     private static final long CHECK_INTERVAL_MS = 10_000L;
@@ -48,7 +44,6 @@ public class GameProcessMonitorService {
         this.scheduleBook = scheduleBook;
     }
 
-    /** 감시를 시작한다. 이미 감시 중이면 다시 시작한다. */
     public synchronized void startMonitoring() {
         stopMonitoring();
         monitoring = true;
@@ -65,7 +60,6 @@ public class GameProcessMonitorService {
         }, 0, CHECK_INTERVAL_MS);
     }
 
-    /** 감시를 멈춘다. */
     public synchronized void stopMonitoring() {
         monitoring = false;
         if (timer != null) { timer.cancel(); timer = null; }
@@ -96,54 +90,22 @@ public class GameProcessMonitorService {
         }
     }
 
-    /**
-     * 감시 대상 게임이 실행 중이거나, 창 전용 프로세스가 창을 띄우고 있으면 true.
-     * Windows가 아니면 항상 false.
-     */
+    /** tasklist 결과에 감시 대상 게임이 있으면 true. Windows가 아니면 항상 false. */
     private boolean isGameRunning() {
         if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")) return false;
-
-        for (String line : tasklist("/FO", "CSV", "/NH")) {
-            int end = line.indexOf("\",");
-            if (end < 0) continue;
-            String name = line.substring(1, end);
-            for (String game : GAME_PROCESSES) {
-                if (game.equalsIgnoreCase(name)) return true;
-            }
-        }
-        for (String process : WINDOW_ONLY_PROCESSES) {
-            if (hasWindow(process)) return true;
-        }
-        return false;
-    }
-
-    /** 해당 프로세스가 창 제목을 가진 상태로 실행 중이면 true. */
-    private boolean hasWindow(String imageName) {
-        for (String line : tasklist("/V", "/FO", "CSV", "/NH", "/FI", "IMAGENAME eq " + imageName)) {
-            int idx = line.lastIndexOf("\",\"");
-            if (idx < 0 || !line.endsWith("\"")) continue;
-            String title = line.substring(idx + 3, line.length() - 1).trim();
-            if (!title.isEmpty() && !title.equalsIgnoreCase("N/A") && !title.equals("해당 없음")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** tasklist를 실행해 따옴표로 시작하는 결과 줄만 돌려준다. 실패하면 빈 목록. */
-    private List<String> tasklist(String... args) {
-        List<String> command = new ArrayList<>();
-        command.add("tasklist");
-        command.addAll(List.of(args));
-        List<String> lines = new ArrayList<>();
         Process p = null;
         try {
-            p = new ProcessBuilder(command).redirectErrorStream(true).start();
+            p = new ProcessBuilder("tasklist", "/FO", "CSV", "/NH").redirectErrorStream(true).start();
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), Charset.forName("MS949")))) {
                 String line;
                 while ((line = r.readLine()) != null) {
-                    if (line.startsWith("\"")) lines.add(line);
+                    int end = line.indexOf("\",");
+                    if (!line.startsWith("\"") || end < 0) continue;
+                    String name = line.substring(1, end);
+                    for (String game : GAME_PROCESSES) {
+                        if (game.equalsIgnoreCase(name)) return true;
+                    }
                 }
             }
         } catch (Exception e) {
@@ -151,7 +113,7 @@ public class GameProcessMonitorService {
         } finally {
             if (p != null) p.destroy();
         }
-        return lines;
+        return false;
     }
 
     /** 완료하지 않은 과제 중 마감일이 내일인 것이 있으면 true. 시험·공부·개인 일정은 세지 않는다. */
