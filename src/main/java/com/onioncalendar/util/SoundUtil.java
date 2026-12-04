@@ -1,35 +1,61 @@
 package com.onioncalendar.util;
 
-import javax.sound.sampled.*;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.LineEvent;
 import java.io.File;
-import java.io.IOException;
 import java.util.Random;
 
-public class SoundUtil {
-    
-    // 재생할 오디오 파일명 목록
+/** 강제 알림 소리 재생. */
+public final class SoundUtil {
+    private static final String AUDIO_DIR = "src/main/resources/audio/";
     private static final String[] SOUND_FILES = {
             "siren.wav",
             "soundbyman.wav",
             "whilhelm_scream.wav"
     };
-    
-    private static final Random random = new Random();
+    private static final Random RANDOM = new Random();
 
-    // 오디오 재생 메서드
-    public static void playAlertSound() {
-        try {
-            int randomIndex = random.nextInt(SOUND_FILES.length);
-            String selectedSound = SOUND_FILES[randomIndex];
-            
-            // 랜덤으로 선택된 파일 경로 생성
-            File audioFile = new File("src/main/resources/audio/" + selectedSound);
-            AudioInputStream audioStream = AudioSystem.getAudioInputStream(audioFile);
+    /** 지금 재생 중인 소리. 없으면 null. */
+    private static Clip current;
+
+    private SoundUtil() { }
+
+    /**
+     * 알림 소리 하나를 무작위로 골라 재생한다.
+     * 재생 장치가 받지 못하는 형식(24비트 등)에 대비해 16비트 PCM으로 바꿔서 연다.
+     */
+    public static synchronized void playAlertSound() {
+        stopAlertSound();
+        File file = new File(AUDIO_DIR + SOUND_FILES[RANDOM.nextInt(SOUND_FILES.length)]);
+        try (AudioInputStream source = AudioSystem.getAudioInputStream(file);
+             AudioInputStream pcm = AudioSystem.getAudioInputStream(playable(source.getFormat()), source)) {
             Clip clip = AudioSystem.getClip();
-            clip.open(audioStream);
+            clip.addLineListener(e -> {
+                if (e.getType() == LineEvent.Type.STOP) clip.close();
+            });
+            clip.open(pcm);
             clip.start();
-        } catch (UnsupportedAudioFileException | IOException | LineUnavailableException e) {
-            e.printStackTrace();
+            current = clip;
+        } catch (Exception e) {
+            System.err.println("[sound] 재생 실패: " + file.getPath() + " - " + e);
         }
+    }
+
+    /** 재생 중인 알림 소리를 멈추고 장치를 반납한다. */
+    public static synchronized void stopAlertSound() {
+        if (current != null) {
+            current.stop();
+            current.close();
+            current = null;
+        }
+    }
+
+    /** 원본과 같은 샘플링 주파수·채널 수의 16비트 PCM 형식. */
+    private static AudioFormat playable(AudioFormat base) {
+        return new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, base.getSampleRate(), 16,
+                base.getChannels(), base.getChannels() * 2, base.getSampleRate(), false);
     }
 }
