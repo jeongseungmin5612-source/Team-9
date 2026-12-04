@@ -10,35 +10,26 @@ import javax.swing.SwingUtilities;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 
-/**
- * 게임 프로세스를 주기적으로 확인하고, 내일 마감인 미완료 과제가 있을 때만
- * 강제 알림(소리 + 경고창)을 띄운다.
- */
 public class GameProcessMonitorService {
-    /** 감시할 게임 실행 파일 이름 (대소문자 무시). 런처는 게임 없이도 실행되므로 넣지 않는다. */
-    private static final List<String> GAME_PROCESSES = List.of(
-            "League of Legends.exe", "VALORANT-Win64-Shipping.exe", "Overwatch.exe","Steam.exe");
-
-    /** 프로세스 확인 주기 */
-    private static final long CHECK_INTERVAL_MS = 10_000L;
-    /** 경고창을 닫은 뒤에도 게임이 켜져 있을 때 다시 경고하기까지의 간격 */
-    private static final long REALERT_MS = 10_000L;
-
-    private final ScheduleBook scheduleBook;
     private Timer timer;
-    private volatile boolean monitoring = false;
+    private final ScheduleBook scheduleBook;
 
-    /** 마지막 경고창을 닫은 시각. 0이면 이번 게임 실행에서 아직 경고하지 않은 상태. EDT 전용. */
-    private long lastAlertClosedAt = 0;
-    /** 경고창이 떠 있는지 여부. EDT 전용. */
-    private boolean alertShowing = false;
+    // 정확히 일치하는 프로세스 이름만 (대소문자 무시). 실제 게임 본체 이름을 추가하세요.
+    private static final Set<String> GAME_PROCESSES = Set.of(
+            "League of legends.exe", "Valorant-win64-shipping.exe", "Overwatch.exe", "Steam.exe");
+
+    /** 게임을 계속 켜두면 이 간격마다 다시 경고 (5분) */
+    private static final long REALERT_MS = 10 * 1000L;
+
+    // 마지막 경고창을 닫은 시각 (0 = 이번 게임 실행 중엔 아직 경고 안 함)
+    private volatile long lastAlertClosedAt = 0;
+    // 경고창이 지금 떠 있는지 (떠 있는 동안 겹쳐서 또 띄우지 않음)
+    private volatile boolean alertShowing = false;
 
     public GameProcessMonitorService(ScheduleBook scheduleBook) {
         this.scheduleBook = scheduleBook;
@@ -46,65 +37,56 @@ public class GameProcessMonitorService {
 
     public synchronized void startMonitoring() {
         stopMonitoring();
-        monitoring = true;
         timer = new Timer("game-monitor", true);
-        timer.schedule(new TimerTask() {
+        timer.scheduleAtFixedRate(new TimerTask() {
             @Override public void run() {
                 try {
-                    boolean gameRunning = isGameRunning();
-                    SwingUtilities.invokeLater(() -> handle(gameRunning));
+                    check();
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    e.printStackTrace(); // 예외로 타이머가 죽는 것 방지
                 }
             }
-        }, 0, CHECK_INTERVAL_MS);
+        }, 0, 10_000); // 껐다 켠 것을 빨리 감지하도록 10초
     }
 
-    public synchronized void stopMonitoring() {
-        monitoring = false;
-        if (timer != null) { timer.cancel(); timer = null; }
-    }
-
-    /**
-     * 확인 결과를 받아 경고 여부를 정한다. EDT에서 실행된다.
-     * 소리와 경고창은 항상 함께 나가며, 조건이 맞지 않으면 둘 다 나가지 않는다.
-     */
-    private void handle(boolean gameRunning) {
-        if (!monitoring) return;
-        if (!gameRunning) {
-            lastAlertClosedAt = 0;
+    private void check() {
+        boolean running = isGameRunning();
+        if (!running) {
+            lastAlertClosedAt = 0;          // 게임을 끄면 리셋 → 다시 켜면 바로 경고
             return;
         }
-        if (alertShowing) return;
+        if (alertShowing) return;           // 경고창이 아직 떠 있으면 겹쳐 띄우지 않음
         if (lastAlertClosedAt != 0
-                && System.currentTimeMillis() - lastAlertClosedAt < REALERT_MS) return;
-        if (!hasAssignmentDueTomorrow()) return;
+                && System.currentTimeMillis() - lastAlertClosedAt < REALERT_MS) return;   // 닫은 지 5분 안 됨
+        if (!hasAssignmentDueWithin24h()) return;
 
         alertShowing = true;
-        try {
-            SoundUtil.playAlertSound();
-            AlertView.showGameAlert();
-        } finally {
-            lastAlertClosedAt = System.currentTimeMillis();
-            alertShowing = false;
-        }
+        SwingUtilities.invokeLater(() -> {
+            try {
+                SoundUtil.playAlertSound();
+                AlertView.showGameAlert();  // 사용자가 닫을 때까지 기다림
+            } finally {
+                lastAlertClosedAt = System.currentTimeMillis();   // 닫은 시점부터 5분 뒤 다시
+                alertShowing = false;
+            }
+        });
     }
 
-    /** tasklist 결과에 감시 대상 게임이 있으면 true. Windows가 아니면 항상 false. */
     private boolean isGameRunning() {
-        if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")) return false;
+        if (!System.getProperty("os.name").toLowerCase().contains("win")) return false;
         Process p = null;
         try {
-            p = new ProcessBuilder("tasklist", "/FO", "CSV", "/NH").redirectErrorStream(true).start();
+            p = new ProcessBuilder("tasklist", "/FO", "CSV", "/NH").start();
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), Charset.forName("MS949")))) {
                 String line;
                 while ((line = r.readLine()) != null) {
+                    // CSV 첫 칼럼 = 이미지 이름: "Valorant.exe","1234",...
                     int end = line.indexOf("\",");
                     if (!line.startsWith("\"") || end < 0) continue;
                     String name = line.substring(1, end);
                     for (String game : GAME_PROCESSES) {
-                        if (game.equalsIgnoreCase(name)) return true;
+                        if (game.equalsIgnoreCase(name)) return true;   // 대소문자 무시하고 비교
                     }
                 }
             }
@@ -116,15 +98,17 @@ public class GameProcessMonitorService {
         return false;
     }
 
-    /** 완료하지 않은 과제 중 마감일이 내일인 것이 있으면 true. 시험·공부·개인 일정은 세지 않는다. */
-    private boolean hasAssignmentDueTomorrow() {
+    private boolean hasAssignmentDueWithin24h() {
         if (scheduleBook == null) return false;
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
-        for (Schedule s : scheduleBook.getSchedules()) {
-            if (s.getType() != ScheduleType.ASSIGNMENT || s.isDone()) continue;
-            LocalDateTime due = (s.getEnd() != null) ? s.getEnd() : s.getStart();
-            if (due != null && due.toLocalDate().equals(tomorrow)) return true;
+        List<Schedule> list = scheduleBook.findDueTomorrow();
+        if (list == null) return false;
+        for (Schedule s : list) {
+            if (s.getType() == ScheduleType.ASSIGNMENT && !s.isDone()) return true;   // 내일 마감인 미완료 과제만
         }
         return false;
+    }
+
+    public synchronized void stopMonitoring() {
+        if (timer != null) { timer.cancel(); timer = null; }
     }
 }
