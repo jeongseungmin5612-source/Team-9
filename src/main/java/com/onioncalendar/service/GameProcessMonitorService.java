@@ -24,7 +24,7 @@ import java.util.TimerTask;
 public class GameProcessMonitorService {
     /** 감시할 게임 실행 파일 이름 (대소문자 무시). 런처는 게임 없이도 실행되므로 넣지 않는다. */
     private static final List<String> GAME_PROCESSES = List.of(
-            "League of Legends.exe", "VALORANT-Win64-Shipping.exe", "Overwatch.exe");
+            "League of Legends.exe", "VALORANT-Win64-Shipping.exe", "Overwatch.exe","Steam.exe");
 
     /** 프로세스 확인 주기 */
     private static final long CHECK_INTERVAL_MS = 10_000L;
