@@ -99,23 +99,24 @@ public class GameProcessMonitorService {
         return false;
     }
 
-    /** 오늘 또는 내일 마감인 미완료 과제 중 마감 시각이 지나지 않은 과제가 있는지 확인한다. */
+        /** 마감까지 24시간 이하가 남은 미완료 과제가 있는지 확인한다. */
     private boolean hasAssignmentDueWithin24h() {
         if (scheduleBook == null) return false;
     
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime cutoff = now.toLocalDate().plusDays(2).atStartOfDay();
+        LocalDateTime cutoff = now.plusHours(24);
     
         for (Schedule s : scheduleBook.getSchedules()) {
             if (s.getType() != ScheduleType.ASSIGNMENT || s.isDone()) continue;
     
             LocalDateTime due = s.getEnd() != null ? s.getEnd() : s.getStart();
-            if (due != null && !due.isBefore(now) && due.isBefore(cutoff)) {
+            if (due != null && !due.isBefore(now) && !due.isAfter(cutoff)) {
                 return true;
             }
         }
         return false;
     }
+
 
 
     public synchronized void stopMonitoring() {
