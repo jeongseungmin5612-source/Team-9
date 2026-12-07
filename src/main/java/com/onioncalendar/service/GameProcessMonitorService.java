@@ -2,6 +2,7 @@ package com.onioncalendar.service;
 
 import com.onioncalendar.model.Schedule;
 import com.onioncalendar.model.ScheduleBook;
+import com.onioncalendar.model.ScheduleType;
 import com.onioncalendar.util.SoundUtil;
 import com.onioncalendar.view.AlertView;
 
@@ -99,8 +100,12 @@ public class GameProcessMonitorService {
 
     private boolean hasAssignmentDueWithin24h() {
         if (scheduleBook == null) return false;
-        List<Schedule> list = scheduleBook.findDueTomorrow(); // TODO: 24시간 이내 기준으로 교체
-        return list != null && !list.isEmpty();
+        List<Schedule> list = scheduleBook.findDueTomorrow();
+        if (list == null) return false;
+        for (Schedule s : list) {
+            if (s.getType() == ScheduleType.ASSIGNMENT && !s.isDone()) return true;   // 내일 마감인 미완료 과제만
+        }
+        return false;
     }
 
     public synchronized void stopMonitoring() {
