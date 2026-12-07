@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.time.LocalDateTime;
 
 public class GameProcessMonitorService {
     private Timer timer;
@@ -98,15 +99,24 @@ public class GameProcessMonitorService {
         return false;
     }
 
+    /** 오늘 또는 내일 마감인 미완료 과제 중 마감 시각이 지나지 않은 과제가 있는지 확인한다. */
     private boolean hasAssignmentDueWithin24h() {
         if (scheduleBook == null) return false;
-        List<Schedule> list = scheduleBook.findDueTomorrow();
-        if (list == null) return false;
-        for (Schedule s : list) {
-            if (s.getType() == ScheduleType.ASSIGNMENT && !s.isDone()) return true;   // 내일 마감인 미완료 과제만
+    
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime cutoff = now.toLocalDate().plusDays(2).atStartOfDay();
+    
+        for (Schedule s : scheduleBook.getSchedules()) {
+            if (s.getType() != ScheduleType.ASSIGNMENT || s.isDone()) continue;
+    
+            LocalDateTime due = s.getEnd() != null ? s.getEnd() : s.getStart();
+            if (due != null && !due.isBefore(now) && due.isBefore(cutoff)) {
+                return true;
+            }
         }
         return false;
     }
+
 
     public synchronized void stopMonitoring() {
         if (timer != null) { timer.cancel(); timer = null; }
