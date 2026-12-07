@@ -23,7 +23,7 @@ public class GameProcessMonitorService {
             "League of legends.exe", "Valorant-win64-shipping.exe", "Overwatch.exe", "Steam.exe");
 
     /** 게임을 계속 켜두면 이 간격마다 다시 경고 (5분) */
-    private static final long REALERT_MS = 10 * 1000L;
+    private static final long REALERT_MS = 5 * 60 * 1000L;
 
     // 마지막 경고창을 닫은 시각 (0 = 이번 게임 실행 중엔 아직 경고 안 함)
     private volatile long lastAlertClosedAt = 0;
