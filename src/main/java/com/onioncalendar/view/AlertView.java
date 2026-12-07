@@ -54,7 +54,7 @@ public class AlertView {
         }
 
         // 경고 문구 추가
-        JLabel textLabel1 = new JLabel("과제 제출이 하루 남았습니다");
+        JLabel textLabel1 = new JLabel("과제 제출 기한이 얼마 안 남았습니다");
         JLabel textLabel2 = new JLabel("게임을 끄고 당장 과제를 시작하세요!");
         
         textLabel1.setAlignmentX(Component.CENTER_ALIGNMENT);
